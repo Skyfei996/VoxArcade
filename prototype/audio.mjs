@@ -53,9 +53,9 @@ export class GameAudio{
     oscillator.start(start);oscillator.stop(start+duration+.02);
   }
   stop(group){for(const note of this.notes)if(!group||note.group===group){note.gain.gain.cancelScheduledValues(this.context.currentTime);note.gain.gain.setValueAtTime(0,this.context.currentTime);note.oscillator.stop();}}
-  effect(name,lines=1){
+  effect(name,lines=1,streak=1){
     if(!this.settings.effects||document.hidden)return;
-    const sound=name==='clear'?{priority:4,notes:[784,1047,1319,1568].slice(0,lines).map((frequency,index)=>[frequency,.14,clearVolume(lines),index*.09,'sine'])}:SOUNDS[name];
+    const sound=name==='clear'?{priority:4,notes:[784,1047,1319,1568,2093].slice(0,lines+(streak>1?1:0)).map((frequency,index)=>[frequency*2**(Math.min(6,streak-1)/12),.14,clearVolume(lines),index*.09,'sine'])}:SOUNDS[name];
     if(!sound)return;
     const now=this.context?.currentTime??0;if(now<this.effectUntil&&sound.priority<this.priority)return;
     this.stop('effects');this.priority=sound.priority;this.effectUntil=now+Math.max(...sound.notes.map(note=>note[1]+note[3]));

@@ -1,7 +1,7 @@
-import {SHAPES,COLORS,LEVELS,completedLevelIds,COMMANDS,copy,createGame,dispatch,advance,cells,landingPiece,rotationTrace,inventory,startFlow,stepFlow,pauseFlow,resumeFlow,classicAction,classicLevel,CLASSIC_SPEEDS,undoLastPiece,startBatch,stepBatch,BATCH_SIZES,useTool,toolName,isTool,shapeMatrix,TOOL_REWARD_SCORE,TOOL_CAPACITY} from './engine.mjs?v=floating-no-drop-20261123';
-import {GameAudio,commandSound} from './audio.mjs?v=floating-no-drop-20261123';
+import {checkpoint,restoreCheckpoint,SHAPES,COLORS,LEVELS,completedLevelIds,COMMANDS,copy,createGame,dispatch,advance,cells,landingPiece,rotationTrace,inventory,startFlow,stepFlow,pauseFlow,resumeFlow,classicAction,classicLevel,CLASSIC_SPEEDS,undoLastPiece,startBatch,stepBatch,BATCH_SIZES,useTool,toolName,isTool,shapeMatrix,TOOL_REWARD_SCORE,TOOL_CAPACITY} from './engine.mjs?v=play-20261214';
+import {GameAudio,commandSound} from './audio.mjs?v=play-20261214';
 import {sizeBoard,drawGrid} from './board-view.mjs';
-const {view}=await import(document.body.dataset.view==='mobile'?'./mobile-view.mjs':'./desktop-view.mjs');
+const {view}=await import(document.body.dataset.view==='mobile'?'./mobile-view.mjs?v=play-20261214':'./desktop-view.mjs');
 const audio=new GameAudio();
 const $=id=>document.getElementById(id);
 const icon=id=>`<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
@@ -46,6 +46,7 @@ function label(command){
 function stopTimer(){ui.wait=0;ui.gravityTime=0;}
 function pause(){if(game.mode==='classic')game.status='paused';else pauseFlow(game);audio.pause();audio.effect('pause');notify(game.mode==='classic'?'游戏已暂停，点击继续。':'流程已暂停。点击继续运行，从当前进度恢复。');render();}
 function loadGame(options={}){
+  resetInteraction();
   stopTimer();ui.plan=[];ui.batchDrafts=[];ui.batchSelected=null;ui.batchLayer=null;ui.animation=null;ui.step=null;audio.pause();
   closeRotationPreview();
   clearTimeout(ruleToastTimer);$('ruleToast').hidden=true;
@@ -60,7 +61,7 @@ function append(command){
     if(!['MOVE_LEFT','MOVE_RIGHT','ROTATE_CW','ROTATE_CCW','LAND','HARD_DROP'].includes(command.id))return;
     if(draft.steps.some(step=>step.id==='HARD_DROP')){notify('本块已安排落地并提交；如需继续调整，请先在方案里移除该步骤。',true);return;}
     if(draft.steps.length>=59){notify('每块最多安排 59 步。',true);return;}
-    draft.steps.push(copy(command));ui.quantity=1;$('quantity').value='1';
+    draft.steps.push(copy(command));ui.quantity=1;
     notify(`已安排：${label(command)}。棋盘不会预演结果。`);render();return;
   }
 
@@ -85,7 +86,7 @@ function append(command){
     if(ui.plan.length>=60){notify('一轮流程最多 60 步。',true);return;}
     ui.plan.push(command);
   }
-  if(command.id!=='SELECT_PIECE'){ui.quantity=1;$('quantity').value='1';}
+  if(command.id!=='SELECT_PIECE'){ui.quantity=1;}
   audio.unlock();audio.effect(command.id==='SELECT_PIECE'?'select':'click');
   notify(`已加入：${label(command)}。运行前不展示流程结果。`);render();$('planList').scrollTop=$('planList').scrollHeight;
   if(command.id==='HARD_DROP')runPlan();
@@ -120,7 +121,11 @@ function beginAnimation(next,target,duration){
 function animate(milliseconds){
   const animation=ui.animation;animation.elapsed+=milliseconds;
   if(animation.elapsed>=animation.motion&&!animation.arrivalPlayed){animation.arrivalPlayed=true;if(animation.arrivalSound)audio.effect(animation.arrivalSound);}
-  if(animation.rows.length&&animation.elapsed>=animation.motion+70&&!animation.clearPlayed){animation.clearPlayed=true;audio.effect('clear',animation.rows.length);}
+  if(animation.rows.length&&animation.elapsed>=animation.motion+70&&!animation.clearPlayed){animation.clearPlayed=true;audio.effect('clear',animation.rows.length,animation.next.streak);
+    if(game.mode==='endless'&&animation.next.streak>1){
+      const badge=$('combo');badge.hidden=false;badge.textContent=animation.next.streak+' 连消 · +'+(animation.next.score-game.score);
+      badge.animate([{transform:'translate(-50%,8px)',opacity:0},{transform:'translate(-50%,0)',opacity:1,offset:.18},{transform:'translate(-50%,-12px)',opacity:0}],{duration:1050,fill:'forwards'}).onfinish=()=>badge.hidden=true;
+    }}
   if(animation.elapsed<animation.motion+(animation.explosion?480:animation.rows.length?660:0))return;
   game=animation.next;ui.animation=null;
   if(!game.flow)settleUI();else render();
@@ -147,13 +152,14 @@ function runPlan(){
   render();
 }
 function showDialog(id){
+  cancelCountdown();
   if(running()||game.mode==='classic'&&game.status==='playing')pause();
   if(id==='settingsDialog'){
     $('musicToggle').checked=audio.settings.music;$('effectsToggle').checked=audio.settings.effects;
     $('gravityToggle').checked=game.fallMode==='automatic';
     $('gravityToggle').disabled=game.mode!=='endless'||!!game.flow;
     $('speedInput').value=game.speed;updateSpeedControls();
-    $('gravityDescription').textContent=game.mode==='shuhang'?'大师模式每块执行完左右移动与旋转后，自动落到底部。':game.mode==='classic'?'普通模式持续自动下落，九级速度在棋盘上方设置。':game.mode==='puzzle'?'本关固定手动下落。':game.flow?'本轮完成后才可修改。':'仅在流程运行期间下落；编排时冻结。';
+    $('gravityDescription').textContent=game.mode==='shuhang'?'大师模式每块执行完左右移动与旋转后，自动落到底部。':game.mode==='classic'?'普通模式持续自动下落，九级速度在此设置。':game.mode==='puzzle'?'本关固定手动下落。':game.flow?'本轮完成后才可修改。':'仅在流程运行期间下落；编排时冻结。';
   }
   $(id).showModal();
 }
@@ -163,9 +169,9 @@ function updateSpeedControls(){
   document.querySelectorAll('[data-speed]').forEach(button=>{button.disabled=!enabled;button.classList.toggle('active',Number(button.dataset.speed)===Number($('speedInput').value));});
 }
 function renderLevels(){
-  $('levelsList').innerHTML=['简单','中等','困难','特困难'].map(difficulty=>`<h3 class="level-group">${difficulty}</h3>${LEVELS.map((level,index)=>({level,index})).filter(({level})=>level.difficulty===difficulty).map(({level,index})=>`<button class="level-button ${index===game.levelIndex?'active':''} ${completed.has(level.id)?'done':''}" data-level="${index}" aria-label="第${index+1}关 ${level.title} ${difficulty}" aria-current="${index===game.levelIndex?'step':'false'}"><span>${String(index+1).padStart(2,'0')}</span><b>${level.title}</b><small>${difficulty}</small>${completed.has(level.id)?icon('check'):index===game.levelIndex?icon('arrow'):''}</button>`).join('')}`).join('');
+  $('levelsList').innerHTML=['简单','中等','困难','特困难'].map(difficulty=>`<h3 class="level-group">${difficulty}</h3>${LEVELS.map((level,index)=>({level,index})).filter(({level})=>level.difficulty===difficulty).map(({level,index})=>`<button class="level-button ${index===game.levelIndex?'active':''} ${completed.has(level.id)?'done':''}" data-level="${index}" aria-label="第${index+1}关 ${level.title} ${difficulty}" aria-current="${index===game.levelIndex?'step':'false'}"><span>${String(index+1).padStart(2,'0')}</span><b>${level.title}</b><small>${records.best[level.id]!=null?'最佳 '+records.best[level.id]+' 步':difficulty}</small>${completed.has(level.id)?icon('check'):index===game.levelIndex?icon('arrow'):''}</button>`).join('')}`).join('');
   const level=LEVELS[game.levelIndex],total=String(LEVELS.length).padStart(2,'0');
-  $('levelTitle').textContent=level.title;$('levelGoal').textContent='用完方块，清空棋盘';$('levelGoal').title=level.goal;
+  $('levelTitle').textContent=level.title;$('levelGoal').textContent=(level.hideDrop?'下移定位，悬空固定':'用完方块，清空棋盘')+(records.best[level.id]!=null?' · 最佳 '+records.best[level.id]+' 步':'');$('levelGoal').title=level.goal;
   $('levelTags').innerHTML=level.tags.map(tag=>`<span>${tag}</span>`).join('');
   $('missionIndex').textContent=`${String(game.levelIndex+1).padStart(2,'0')} / ${total}`;
   $('completedCount').textContent=`${completed.size} / ${LEVELS.length}`;
@@ -182,7 +188,10 @@ function renderTools(){
   $('toolProgress').textContent=game.tools.pending?`待领 ${game.tools.pending} 个`:`再得 ${remaining} 分`;
   $('toolProgress').title=`每 ${TOOL_REWARD_SCORE} 分交替获得道具，最多存 ${TOOL_CAPACITY} 个；满额奖励保留。点击立即扣除并替换当前方块。`;
 }
-function activateTool(type){
+function activateTool(type,confirmed=false){
+  if(!confirmed&&draftSteps().length){
+    guard('使用'+toolName(type)+'将消耗 1 个道具，并清除当前方块的动作。继续吗？',()=>activateTool(type,true));return;
+  }
   if(ui.animation||tourActive)return;
   const next=copy(game),result=useTool(next,type,ui.batchSelected);
   if(!result.ok){notify(result.message,true);return;}
@@ -237,7 +246,7 @@ function renderPlan(){
   $('planList').innerHTML=ui.plan.map((command,index)=>`<li class="plan-step ${command.id==='SELECT_PIECE'?'select-step':''} ${index<cursor?'executed':''} ${running()&&index===cursor?'current':''}"><span class="step-index">${index<cursor?'✓':String(index+1).padStart(2,'0')}</span><span class="step-label">${label(command)}</span><button class="step-action" data-up="${index}" aria-label="上移第${index+1}步" ${locked||index===0?'disabled':''}>↑</button><button class="step-action" data-remove="${index}" aria-label="移除第${index+1}步" ${locked?'disabled':''}>×</button></li>`).join('');
   $('planValidation').textContent=running()?`运行 ${cursor} / ${ui.plan.length} · 碰撞在执行时判断`:game.flow?'已暂停 · 继续后不会重放已执行步骤':ui.plan.length?`共 ${ui.plan.length} 步 · 运行前不展示效果或判断碰撞`:'编排一块的动作，运行结束后固定当前位置。';
   $('runPlan').disabled=running()||(!ui.plan.length&&!game.flow)||['won','lost'].includes(game.status);
-  $('runPlan').innerHTML=`${icon('play')}${game.flow?'继续运行':'结束并运行流程'}`;
+  $('runPlan').innerHTML=`${icon('play')}${game.flow?'继续运行':game.mode==='puzzle'&&LEVELS[game.levelIndex].hideDrop?'原位固定':view.name==='mobile'?'运行流程':'结束并运行流程'}`;
   $('stopPlan').hidden=!running();$('clearPlan').disabled=locked;
 }
 function renderResult(){
@@ -246,8 +255,10 @@ function renderResult(){
   $('resultIcon').textContent=paused?'Ⅱ':won?'✓':'↻';$('resultEyebrow').textContent=paused?'TAKE YOUR TIME':won?'WELL PLAYED':'ANOTHER WAY AWAITS';
   $('resultTitle').textContent=paused?(game.mode==='classic'?'游戏已暂停':'流程已暂停'):won?'全部消除！':'换个方案，再试一次。';
   $('resultDescription').textContent=paused?(game.mode==='classic'?'继续后恢复自动下落，也可以撤回上一块。':'已执行步骤保留，继续后从下一步运行。'):won?`全部 ${game.pool.length} 块已使用，${game.moves} 次动作，消除 ${game.lines} 行。`:game.message;
+  if(won)$('resultDescription').textContent+=' 个人最佳 '+records.best[LEVELS[game.levelIndex].id]+' 步。';
   $('resultPrimary').innerHTML=paused?`${icon('play')}${game.mode==='classic'?'继续游戏':'继续运行'}`:won&&game.mode==='puzzle'&&game.levelIndex<LEVELS.length-1?`下一关 ${icon('arrow')}`:won?'重新挑战':'重新开始';
   $('resultSecondary').textContent=paused?'重开本局':won?'再试一次':'重新安排步骤';
+  $('resultSecondary').hidden=ended&&!won;
   if(game.mode==='shuhang'){
     if(!paused){$('resultTitle').textContent=`止步第 ${game.layer} 层`;$('resultDescription').textContent=`已通过 ${game.clearedLayers} 层 · ${game.score} 分 · 消除 ${game.lines} 行。${game.message}`;$('resultSecondary').textContent='重新挑战';}
     else $('resultDescription').textContent='整批方案保持锁定，继续后从当前块的下一步执行。';
@@ -265,6 +276,7 @@ function render(){
   $('shuhangMode').classList.toggle('active',game.mode==='shuhang');$('shuhangMode').setAttribute('aria-pressed',String(game.mode==='shuhang'));
   $('batchControls').hidden=game.mode!=='shuhang';$('batchDifficulty').value=game.difficulty;$('batchDifficulty').disabled=!!game.flow||!!ui.animation;
   $('layerStatus').textContent=`第 ${game.layer} 层`;$('layerStatus').setAttribute('aria-label',`第 ${game.layer} 层，已通过 ${game.clearedLayers} 层`);
+  saveProgress();
   $('undoButton').hidden=game.mode==='shuhang';
   $('classicMode').classList.toggle('active',game.mode==='classic');$('classicMode').setAttribute('aria-pressed',String(game.mode==='classic'));
   $('classicControls').hidden=game.mode!=='classic';$('classicLevel').value=String(game.startLevel);$('autoLevel').checked=game.autoLevel;
@@ -300,7 +312,7 @@ function render(){
   const dropButton=document.querySelector('[data-command="HARD_DROP"]');
   dropButton.hidden=game.mode==='puzzle'&&!!LEVELS[game.levelIndex].hideDrop;
   dropButton.disabled||=dropButton.hidden;
-  dropButton.querySelector('.command-label').firstChild.textContent=ui.dropOnly?'落地':'落地并提交';
+  dropButton.querySelector('.command-label').firstChild.textContent=ui.dropOnly?'仅落地':'落地并提交';
   dropButton.querySelector('.command-detail').textContent=ui.dropOnly?(game.mode==='classic'?'快速下移 · 长按切换':'加入流程 · 长按切换'):'长按切换为只落地';
   dropButton.setAttribute('aria-label',ui.dropOnly?'落地，按距离快速下移，长按切换':'落地并提交，长按切换');
   dropButton.title=game.mode==='classic'?'短按立即操作；长按 0.5 秒或 Shift+Enter 切换落地/落地并提交':'只落地仅加入流程，运行后执行；长按 0.5 秒或 Shift+Enter 切换落地/落地并提交';
@@ -309,6 +321,11 @@ function render(){
   if($('rotationPreviewButton').disabled)closeRotationPreview();
   renderLevels();renderPieces();renderPlan();renderResult();view.render(game,game.mode==='shuhang'?ui.batchDrafts:ui.plan);
   if(game.mode==='shuhang')$('executionProgress').textContent=game.flow?`第 ${game.layer} 层 · 执行第 ${game.batch.cursor+1}/${game.pool.length} 块`:'';
+  renderControls();layoutBoard();
+  const level=LEVELS[game.levelIndex];
+  if(game.mode==='puzzle'&&level.hideDrop&&!read('floating')&&!tourActive){
+    write('floating',true);showRuleToast('悬空关：用下移定位，再点「原位固定」运行。');
+  }
   draw();
 }
 const canvas=$('board'),ctx=canvas.getContext('2d');
@@ -404,16 +421,16 @@ const commandOrder=['MOVE_LEFT','MOVE_RIGHT','MOVE_DOWN','ROTATE_CCW','ROTATE_CW
 $('commandGrid').innerHTML=commandOrder.map(id=>COMMANDS.find(item=>item.id===id)).map(item=>`<button class="command-button" data-command="${item.id}"><span class="command-symbol" aria-hidden="true">${item.symbol}</span><span class="command-label">${item.label}<small class="command-detail">${item.parameter?'1 格':item.id==='HARD_DROP'?'提交本轮':'旋转方块'}</small></span></button>`).join('');
 const dropGesture={timer:null,longPressed:false,x:0,y:0};
 const dropControl=document.querySelector('[data-command="HARD_DROP"]');
-function cancelDropHold(){clearTimeout(dropGesture.timer);dropGesture.timer=null;}
+function cancelDropHold(){dropControl.classList.remove('holding');clearTimeout(dropGesture.timer);dropGesture.timer=null;}
 function toggleDropMode(){
-  if(dropControl.disabled||tourActive)return;
-  ui.dropOnly=!ui.dropOnly;audio.unlock();audio.effect('click');
+  if(dropControl.disabled||dropControl.hidden||tourActive)return;
+  ui.dropOnly=!ui.dropOnly;dropControl.classList.remove('holding');navigator.vibrate?.(20);audio.unlock();audio.effect('click');
   showRuleToast(ui.dropOnly?'已切换：只落地，按距离快速下移，沿用正常结束规则。':'已切换：落地并提交。');render();
 }
 dropControl.addEventListener('pointerdown',event=>{
   if(event.button!==0||dropControl.disabled)return;
   cancelDropHold();dropGesture.longPressed=false;dropGesture.x=event.clientX;dropGesture.y=event.clientY;
-  dropGesture.timer=setTimeout(()=>{dropGesture.timer=null;dropGesture.longPressed=true;toggleDropMode();},500);
+  dropControl.classList.add('holding');dropGesture.timer=setTimeout(()=>{dropGesture.timer=null;dropGesture.longPressed=true;toggleDropMode();},500);
 });
 dropControl.addEventListener('pointermove',event=>{if(Math.hypot(event.clientX-dropGesture.x,event.clientY-dropGesture.y)>10)cancelDropHold();});
 for(const event of ['pointerup','pointercancel','pointerleave'])dropControl.addEventListener(event,cancelDropHold);
@@ -448,18 +465,18 @@ $('rotationPreviewMenu').onclick=event=>{
 $('rotationPreviewMenu').addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'){closeRotationPreview();draw();}});
 document.addEventListener('pointerdown',event=>{if(!$('rotationPreviewMenu').hidden&&!event.target.closest('#rotationPreviewButton,#rotationPreviewMenu')){closeRotationPreview();draw();}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('rotationPreviewMenu').hidden){closeRotationPreview();draw();$('rotationPreviewButton').focus();}});
-$('quantity').onchange=()=>{ui.quantity=Number($('quantity').value);render();};
 $('pieceRack').onclick=event=>{
   if(game.mode==='shuhang'){const button=event.target.closest('[data-batch-piece]');if(button&&!game.flow&&!ui.animation){const id=button.dataset.batchPiece;if(!ui.batchDrafts.some(item=>item.pieceId===id))ui.batchDrafts.push({pieceId:id,steps:[]});ui.batchSelected=id;notify('为选中方块添加左右移动或旋转；可直接选择下一块。');render();}return;}
 const fixed=event.target.closest('[data-fixed]');if(fixed){showRuleToast('本关是固定顺序关卡，请按库存顺序使用。');return;}const piece=event.target.closest('[data-shape]');if(piece)append({id:'SELECT_PIECE',params:{type:piece.dataset.shape}});};
-$('levelsList').onclick=event=>{const button=event.target.closest('[data-level]');if(button)loadGame({mode:'puzzle',levelIndex:Number(button.dataset.level)});};
-$('puzzleMode').onclick=()=>{if(game.mode!=='puzzle'){loadGame({mode:'puzzle',levelIndex:0});}};$('endlessMode').onclick=()=>{if(game.mode!=='endless'){loadGame({mode:'endless'});}};
-$('shuhangMode').onclick=()=>{if(game.mode!=='shuhang'){loadGame({mode:'shuhang'});}};
-$('batchDifficulty').onchange=()=>{if(game.flow||ui.animation)return;ui.batchDifficulty=$('batchDifficulty').value;loadGame({mode:'shuhang'});};
-$('classicMode').onclick=()=>{if(game.mode!=='classic'){loadGame({mode:'classic'});}};
-function resumeClassic(){game.status='playing';game.gravity=0;audio.unlock();audio.music(true);render();}
+$('levelsList').onclick=event=>{const button=event.target.closest('[data-level]');if(button)switchTo('puzzle',Number(button.dataset.level));};
+$('puzzleMode').onclick=()=>{if(game.mode!=='puzzle'){switchTo('puzzle');}};$('endlessMode').onclick=()=>{if(game.mode!=='endless'){switchTo('endless');}};
+$('shuhangMode').onclick=()=>{if(game.mode!=='shuhang'){switchTo('shuhang');}};
+$('batchDifficulty').onchange=()=>{if(game.flow||ui.animation)return;switchTo('shuhang',0,$('batchDifficulty').value);};
+$('classicMode').onclick=()=>{if(game.mode!=='classic'){switchTo('classic');}};
+
 $('pauseButton').onclick=()=>{if(game.mode==='classic'){if(game.status==='playing')pause();else resumeClassic();}};
-$('undoButton').onclick=()=>{if(ui.animation)return;if(undoLastPiece(game)){ui.plan=[];ui.step=null;stopTimer();closeRotationPreview();notify(game.message);render();}};
+$('undoButton').onclick=()=>{if(ui.animation)return;if(ui.plan.length){guard('撤回上一块会清除当前草稿。只想删除最后一步，请用 ⌫。',undoPiece);return;}undoPiece();};
+function undoPiece(){cancelCountdown();if(undoLastPiece(game)){ui.plan=[];ui.step=null;stopTimer();closeRotationPreview();notify(game.message);render();}};
 function setClassicDifficulty(){
   if(ui.animation)return;
   ui.classicStartLevel=Number($('classicLevel').value);ui.autoLevel=$('autoLevel').checked;
@@ -504,9 +521,9 @@ $('planList').onclick=event=>{
   render();
 };
 $('runPlan').onclick=runPlan;$('stopPlan').onclick=pause;$('toastPause').onclick=pause;
-$('resultPrimary').onclick=()=>{if(game.mode==='classic'&&game.status==='paused'){resumeClassic();return;}if(game.flow){runPlan();return;}if(game.status==='won'&&game.levelIndex<LEVELS.length-1)loadGame({levelIndex:game.levelIndex+1});else loadGame();};
-$('resultSecondary').onclick=()=>loadGame();
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running()||game.mode==='classic'&&game.status==='playing')pause();audio.pause();}});
+$('resultPrimary').onclick=()=>{if(game.mode==='classic'&&game.status==='paused'){resumeClassic();return;}if(game.flow){runPlan();return;}if(game.status==='won'&&game.levelIndex<LEVELS.length-1)switchTo('puzzle',game.levelIndex+1);else loadGame();};
+$('resultSecondary').onclick=()=>{if(game.status==='paused')showDialog('restartDialog');else loadGame();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelCountdown();stopRepeat();cancelDropHold();if(running()||game.mode==='classic'&&game.status==='playing')pause();audio.pause();}});
 let lastTime=performance.now();
 function tick(now){
   const elapsed=Math.min((now-lastTime)/1000,.15);lastTime=now;
@@ -545,23 +562,23 @@ function startTour(){
     ...(!classic&&game.mode==='puzzle'?[[mobile?'#openLevels':'.level-section','选择关卡','默认从第一关开始。关卡分为简单、中等、困难、特困难，可随时选关。用完全部方块并清空棋盘即可通关。']]:[]),
     ...(!['puzzle','shuhang'].includes(game.mode)?[['#toolShelf','道具替换当前方块','点击立即扣除道具、取消当前块并在顶部换上道具块。穿墙单格可以穿过堆积，落地填本列最低空格；炸弹碰到障碍或边界就引爆周围 3×3。单格无需旋转。每 1000 分交替奖励，最多存四个，满额奖励保留；清空或换道具不退款。']]:[]),
     ['#scoreValue','查看得分','得分在棋盘侧边显示，消行后会累积。'],
-    ['#restartButton','重新开始','重置当前棋盘、分数和流程，重新挑战当前关卡或本局。'],
+    ['#settingsButton','设置与重新开始','切换玩法会保存进度。可在这里重新开始、调整难度或再次查看帮助。'],
     ['#rotationPreviewButton','旋转预览','眼睛图标是预览入口。展开后点顺时针或逆时针，临时查看真实旋转结果，不添加动作。关闭或离开后恢复原样。普通模式预览前会暂停。'],
     ['#undoButton','撤回上一块','撤销最近一个已固定方块的整轮操作，包括消行和积分；恢复原来的棋盘、库存及同一个方块，重新操作。只能撤回一块，运行和动画期间不可用。'],
     [classic||game.mode==='endless'?'#endlessNote':'.piece-bar','当前方块与库存',classic?'方块列表最上面是当前方块，下面按顺序显示后续方块。':'固定顺序按队列出场；自由排序先点选一个形状，数字表示该形状剩余数量。'],
-    ['#commandGrid','移动与旋转',classic?'左右移动、下移、逆转、顺转都立即生效。每次移动一格。':'点击左移、右移、下移、逆转、顺转，只添加流程步骤。格数可以设置，动作加入后自动回到一格。'],
+    ['#commandGrid','移动与旋转',classic?'点击立即操作。按住左右键连续移动，按住下移加速。':'先选格数，再点方向。点击动作条中的箭头可改格数，⌫ 删除最后一步。运行前不会移动。'],
     ['[data-command="HARD_DROP"]','落地并提交',classic?'默认短按落地并提交；长按半秒切换为只落地，按距离立即下移到落点。可在下一次正常重力锁定前立即左右移动；自动下落继续，不需要另行提交。':'默认短按落地并提交；长按半秒切换为只落地。点击仅加入流程，运行到该步时才计算距离并快速下移。可在其后安排横移与下移；流程结束或实际受阻时照常固定当前方块。'],
     ...(classic?[
-      ['#classicControls','九级速度','手动选择起始等级。一共九级，越高越快；勾选积分升级，每累计 1000 分在起始等级上提升一级，最高九级。取消勾选则保持手动等级。'],
+      ['#classicSpeed','九级速度','手动选择起始等级。一共九级，越高越快；勾选积分升级，每累计 1000 分在起始等级上提升一级，最高九级。取消勾选则保持手动等级。'],
       ['#pauseButton','暂停与继续','暂停会冻结自动下落，点击继续恢复。打开设置、引导或切到后台也会暂停。']
     ]:[
       [mobile?'#flowPanel':'#planList','查看流程步骤',mobile?'点“流程”打开步骤面板，可上移或删除动作，清空只清除草稿。每轮只操作一个方块。':'这里按顺序显示步骤，可上移、删除或清空。草稿只编排，不提前改变棋盘。每轮只操作一个方块。'],
-      ['#runPlan','结束并运行流程','结束编排并依次执行。流程自然结束也会固定当前方块，即使它悬空；随后换下一块并清空流程。'+(dropControl.hidden?'':'想落到底部，请加入“落地并提交”。')]
+      ['#runPlan',dropControl.hidden?'原位固定':'运行流程','结束编排并依次执行。流程自然结束也会固定当前方块，即使它悬空；随后换下一块并清空流程。'+(dropControl.hidden?'':'想落到底部，请加入“落地并提交”。')]
     ])
   ];
   if(game.mode==='shuhang')tourSteps=[
     ['.mode-switch','大师模式','先在脑海中规划一整层，再一次性执行。选中候选后显示它的出生位置和初始方向，方便计算移动格数；规划时不执行动作，也不预览落点或旋转结果。'],
-    ['#batchControls','选择难度与层数','简单每层 3 块，中等 4 块，困难 5 块。全部执行后未溢出就进入下一层，保留棋盘和积分。切换难度会重新开局。'],
+    ['#settingsButton','选择难度与层数','简单每层 3 块，中等 4 块，困难 5 块。全部执行后未溢出就进入下一层，保留棋盘和积分。不同难度分别存档。'],
     ['.piece-bar','每一块都必须选','逐个点击本层候选，点击顺序就是执行顺序。同形状的方块各自独立，每一块都要选一次。点击已选的方块可继续编辑。'],
     ['#commandGrid','规划移动与落地','先选一块，再编排左右移动、旋转。长按落地按钮半秒可切换只落地，把落地→横移排进同一候选的流程；所有步骤仍等整批提交后执行。每块末尾自动落地并提交，不加动作表示按初始方向直接落地。'],
     [mobile?'#flowPanel':'#planList','检查整层方案','这里逐块列出操作，↑ 调整出场顺序，× 删除动作或取消某块安排。全部候选都安排完，才能整批提交。'],
@@ -624,13 +641,313 @@ function initBoardLayout(){
   // Bind before the initial render; both device views use the same shelf.
   tools.querySelector('#toolPHASE').onclick=()=>activateTool('PHASE');tools.querySelector('#toolBOMB').onclick=()=>activateTool('BOMB');
   rail.append(document.querySelector('.score-banner'),tools,document.querySelector('.play-actions'),$('classicControls'),$('batchControls'),document.querySelector('.piece-bar'),$('endlessNote'));
-  const quantityLabel=document.querySelector('.quantity-row label');quantityLabel.classList.add('move-quantity');rail.insertBefore(quantityLabel,$('classicControls'));
   document.body.append($('rotationPreviewMenu'));
   if(view.name==='mobile'){
     const mission=document.querySelector('.mobile-mission');mission.append($('openLevels'));
   }
   document.querySelectorAll('.voice-entry').forEach(button=>{button.classList.remove('voice-entry');button.classList.add('secondary-button','full-width');$('settingsDialog').append(button);});
 }
-initBoardLayout();view.init();new ResizeObserver(()=>draw()).observe($('boardStage'));render();startTour();requestAnimationFrame(tick);
+const openings={
+  P001:"右移1 格 → 落地并提交",
+  P026:"顺转 → 左移3 格 → 落地并提交",
+  P002:"落地并提交",
+  P009:"左移2 格 → 落地并提交",
+  P010:"顺转 → 顺转 → 落地并提交",
+  P027:"顺转 → 右移2 格 → 下移4 格",
+  P003:"I 块 → 顺转 → 落地并提交",
+  P004:"顺转 → 顺转 → 右移1 格 → 落地并提交",
+  P005:"O 块 → 左移2 格 → 落地并提交",
+  P011:"L 块 → 顺转 → 左移2 格 → 落地并提交",
+  P012:"顺转 → 右移1 格 → 落地并提交",
+  P013:"Z 块 → 落地并提交",
+  P016:"S 块 → 顺转 → 左移2 格 → 落地并提交",
+  P017:"顺转 → 左移1 格 → 落地并提交",
+  P018:"L 块 → 顺转 → 左移2 格 → 落地并提交",
+  P019:"顺转 → 左移2 格 → 落地并提交",
+  P020:"O 块 → 右移2 格 → 落地并提交",
+  P028:"顺转 → 左移3 格 → 下移3 格",
+  P029:"顺转 → 左移4 格 → 下移4 格",
+  P014:"顺转 → 顺转 → 右移2 格 → 落地并提交",
+  P015:"T 块 → 左移2 格 → 落地并提交",
+  P021:"Z 块 → 顺转 → 顺转 → 顺转 → 落地并提交",
+  P022:"右移1 格 → 落地并提交",
+  P023:"T 块 → 顺转 → 落地并提交",
+  P030:"顺转 → 左移4 格 → 下移4 格",
+  P006:"I 块 → 左移2 格 → 落地并提交",
+  P007:"左移2 格 → 落地并提交",
+  P008:"Z 块 → 右移1 格 → 落地并提交",
+  P024:"J 块 → 顺转 → 顺转 → 顺转 → 右移1 格 → 落地并提交",
+  P025:"左移3 格 → 落地并提交",
+};
+// Progress is separate for each puzzle and each master difficulty.
+const memory=new Map(), prefix='vox-play-v1:';
+function read(key,fallback=null){
+  try{return JSON.parse(memory.get(key)??localStorage.getItem(prefix+key)??'null')??fallback;}
+  catch{return fallback;}
+}
+let warned=false;
+function write(key,data){
+  const value=JSON.stringify(data);
+  if(memory.get(key)===value)return;
+  memory.set(key,value);
+  try{localStorage.setItem(prefix+key,value);}
+  catch{if(!warned){warned=true;showRuleToast('存储不可用，进度仅在本页保留。');}}
+}
+const records=read('records',{best:{},fail:{},high:0});
+let lastPuzzle=LEVELS.findIndex(l=>l.id===read('puzzle'));
+if(lastPuzzle<0)lastPuzzle=0;
+const slot=(mode,index,difficulty)=>mode==='puzzle'?LEVELS[index].id:mode==='shuhang'?'master-'+difficulty:mode;
+function saveProgress(){
+  const key=slot(game.mode,game.levelIndex,game.difficulty);
+  if(game.mode==='puzzle'){
+    lastPuzzle=game.levelIndex;
+    write('puzzle',key);
+    if(!game.recorded&&['won','lost'].includes(game.status)){
+      game.recorded=true;
+      if(game.status==='won'){
+        records.best[key]=Math.min(records.best[key]??Infinity,game.moves);
+        records.fail[key]=0;
+      }else records.fail[key]=(records.fail[key]||0)+1;
+      write('records',records);
+    }
+  }
+  if(game.mode==='endless'&&game.score>records.high){
+    records.high=game.score;write('records',records);
+  }
+  write('last',{mode:game.mode,difficulty:ui.batchDifficulty});
+  // Classic commands have already taken effect while the landing animation plays.
+  const frame=game.mode==='classic'&&ui.animation?ui.animation.next:game;
+  write(key,checkpoint(frame,ui));
+}
+function switchTo(mode,index=mode==='puzzle'?lastPuzzle:0,difficulty=ui.batchDifficulty,initial=false){
+  if(mode!=='shuhang')difficulty=ui.batchDifficulty;
+  if(!initial){
+    if(slot(mode,index,difficulty)===slot(game.mode,game.levelIndex,game.difficulty))return;
+    saveProgress();
+  }
+  resetInteraction();
+  ui.batchDifficulty=difficulty;
+  const key=slot(mode,index,difficulty);
+  let saved;
+  try{saved=restoreCheckpoint(read(key),mode,index);}catch{}
+  if(!saved){loadGame({mode,levelIndex:index});return;}
+  game=saved.game;
+  Object.assign(ui,{plan:saved.plan,batchDrafts:saved.drafts,batchSelected:saved.selected,
+    batchLayer:game.layer,dropOnly:saved.dropOnly,animation:null,step:null});
+  if(mode==='classic')Object.assign(ui,{classicStartLevel:game.startLevel,autoLevel:game.autoLevel});
+  if(mode==='endless')Object.assign(ui,{lastFallMode:game.fallMode,lastSpeed:game.speed});
+  render();
+}
+let countdown,repeatTimer,editing=null;
+function cancelCountdown(){
+  clearInterval(countdown);countdown=null;
+  $('countdown').hidden=true;
+}
+function resetInteraction(){
+  cancelCountdown();stopRepeat();cancelDropHold();stopTimer();audio.pause();closeRotationPreview();
+  $('ruleToast').hidden=true;$('combo').hidden=true;
+  ui.quantity=1;ui.dropOnly=false;
+  if(view.name==='mobile'&&!$('flowPanel').hidden)$('closeFlow').click();
+}
+function resumeClassic(){
+  if(countdown||game.mode!=='classic'||game.status!=='paused')return;
+  audio.unlock();
+  let left=3;
+  $('countdown').hidden=false;$('countdown').textContent=left;
+  countdown=setInterval(()=>{
+    if(document.hidden||document.querySelector('dialog[open]')||tourActive){cancelCountdown();return;}
+    if(--left){$('countdown').textContent=left;return;}
+    cancelCountdown();game.status='playing';game.gravity=0;audio.music(true);render();
+  },1000);
+}
+function review(){
+  const id=LEVELS[game.levelIndex].id;
+  $('reviewList').replaceChildren();
+  for(const turn of game.history??[]){
+    const row=document.createElement('li');
+    const moves=turn.steps.filter(c=>c.id!=='SELECT_PIECE'&&c.id!=='HARD_DROP').map(label);
+    const reason={downBlocked:'下方受阻',sideBlocked:'横移受阻',complete:'原位固定',hardDrop:'落地固定'}[turn.reason];
+    row.textContent=turn.type+' 块 · '+[...moves,reason,turn.lines?'消除 '+turn.lines+' 行':''].filter(Boolean).join(' → ');
+    $('reviewList').append(row);
+  }
+  $('opening').hidden=(records.fail[id]||0)<2;$('opening').open=false;
+  $('hintText').textContent=openings[id]+(LEVELS[game.levelIndex].hideDrop?' → 结束并运行流程':'');
+  $('reviewDialog').showModal();
+}
+function draftSteps(){
+  return game.mode==='shuhang'?ui.batchDrafts.find(d=>d.pieceId===ui.batchSelected)?.steps??[]:ui.plan;
+}
+function compact(step){
+  return step.id==='SELECT_PIECE'?step.params.type:step.id==='HARD_DROP'?'⇓✓':
+    (COMMANDS.find(c=>c.id===step.id)?.symbol??'·')+(step.id.startsWith('MOVE_')?step.params.cells:'');
+}
+function backstep(){
+  if(game.flow||ui.animation||['won','lost'].includes(game.status))return;
+  draftSteps().pop();render();
+}
+function pickCount(value){
+  if(editing){editing.params.cells=value;editing=null;$('countDialog').close();}
+  else{ui.quantity=value;}
+  render();
+}
+function chooseCount(step=null){
+  editing=step;
+  $('countTitle').textContent=step?'修改'+label(step).split(' ')[0]+'格数':'移动格数';
+  for(const b of $('countDialog').querySelectorAll('[data-count]'))
+    b.setAttribute('aria-pressed',String(+b.dataset.count===(step?.params.cells??ui.quantity)));
+  $('countDialog').showModal();
+}
+function renderControls(){
+  const batch=game.mode==='shuhang',locked=!!game.flow||!!ui.animation||['won','lost'].includes(game.status);
+  const steps=game.flow?.steps??draftSteps(),strip=$('strip');
+  $('backstep').disabled=locked||!steps.length;
+  for(const b of $('quick').querySelectorAll('button')){
+    b.disabled=locked;
+    b.setAttribute('aria-pressed',String(+b.dataset.count===ui.quantity||(!b.dataset.count&&ui.quantity>5)));
+  }
+  $('moreCount').textContent=ui.quantity>5?ui.quantity+' 格':'更多';
+  strip.replaceChildren();
+  for(const [i,step] of steps.entries()){
+    const b=document.createElement('button');
+    b.textContent=compact(step);b.title=label(step);b.setAttribute('aria-label',label(step));
+    b.disabled=locked;
+    if(game.flow&&i===game.flow.cursor)b.classList.add('now');
+    b.onclick=()=>step.id.startsWith('MOVE_')?chooseCount(step):openEditor();
+    strip.append(b);
+  }
+  if(!steps.length)strip.textContent=batch?(ui.batchSelected?'默认直接落地':'先选候选方块'):game.mode==='puzzle'&&!game.active?'先选择方块':'等待添加动作';
+  const current=strip.querySelector('.now');
+  strip.scrollLeft=current?current.offsetLeft-strip.clientWidth/2:strip.scrollWidth;
+  $('bestScore').textContent=game.mode==='endless'?'最高 '+records.high:'';
+  $('bestScore').hidden=game.mode!=='endless';
+  $('reviewButton').hidden=game.mode!=='puzzle'||game.status!=='lost';
+  $('reviewButton').textContent=(records.fail[LEVELS[game.levelIndex].id]||0)>=2?'复盘与提示':'查看操作';
+  $('batchDifficulty').closest('label').hidden=!batch;
+  if(batch){
+    for(const b of $('pieceRack').querySelectorAll('[data-batch-piece]')){
+      const d=ui.batchDrafts.find(item=>item.pieceId===b.dataset.batchPiece);
+      if(!d)continue;
+      const line=document.createElement('small');
+      line.textContent=d.steps.map(compact).join(' ')||'直接落地';
+      line.title=line.textContent;b.append(line);
+      b.classList.toggle('executing',game.batch?.items[game.batch.cursor]?.pieceId===d.pieceId);
+    }
+  }
+}
+function openEditor(){
+  if(view.name==='mobile')$('openFlow').click();
+  else $('planList').scrollIntoView({block:'nearest'});
+}
+function layoutBoard(){
+  if(view.name!=='mobile')return;
+  const box=document.querySelector('.board-layout');
+  const wide=game.mode==='puzzle'&&box.clientHeight-50>(box.clientWidth-67)*game.height/game.width;
+  const quick=$('quick'),rail=document.querySelector('.board-rail');
+  const side=game.mode==='puzzle'&&innerHeight<=730&&innerWidth<innerHeight&&game.pool.length<=4;
+  if(side&&quick.parentNode!==rail)rail.append(quick);
+  if(!side&&quick.parentNode===rail)$('commandGrid').before(quick);
+  box.classList.toggle('stacked',wide&&!side);
+}
+function stopRepeat(){clearTimeout(repeatTimer);repeatTimer=null;}
+function bindRepeat(button){
+  let repeated=false;
+  button.addEventListener('pointerdown',e=>{
+    repeated=false;
+    if(game.mode!=='classic'||e.button!==0||button.disabled)return;
+    stopRepeat();
+    const initial=game.generation;
+    function move(){
+      if(game.mode!=='classic'||game.status!=='playing'||initial!==game.generation||ui.animation||tourActive)return;
+      repeated=true;append({id:button.dataset.command,params:{cells:1}});
+      repeatTimer=setTimeout(move,button.dataset.command==='MOVE_DOWN'?55:95);
+    }
+    repeatTimer=setTimeout(move,230);
+  });
+  button.addEventListener('click',e=>{if(repeated&&e.detail){e.stopPropagation();repeated=false;}});
+  for(const type of ['pointerleave','pointercancel','pointerup'])button.addEventListener(type,stopRepeat);
+  button.oncontextmenu=e=>e.preventDefault();
+}
+let keyboardFocus=false;
+function shortcuts(e){
+  if(e.defaultPrevented||tourActive||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.querySelector('dialog[open]')||
+    e.target.closest('input,select,textarea,[contenteditable=true]')||!$('rotationPreviewMenu').hidden||
+    (view.name==='mobile'&&!$('flowPanel').hidden))return;
+  if(e.key==='Tab'){keyboardFocus=true;return;}
+  if(keyboardFocus&&e.target.closest('button')&&['Enter',' '].includes(e.key))return;
+  const key=e.key.toLowerCase();
+  const cmd={arrowleft:'MOVE_LEFT',arrowright:'MOVE_RIGHT',arrowdown:'MOVE_DOWN',arrowup:'ROTATE_CW',x:'ROTATE_CW',z:'ROTATE_CCW',' ':'HARD_DROP'}[key];
+  if(!cmd&&!['enter','backspace','p','r'].includes(key)&&!(/^[1-9]$/.test(key)))return;
+  e.preventDefault();
+  if(e.repeat&&!(game.mode==='classic'&&cmd?.startsWith('MOVE_')))return;
+  if(e.shiftKey&&key==='enter'){toggleDropMode();return;}
+  if(key==='p'){if(game.mode==='classic')$('pauseButton').click();else if(running())pause();else if(game.flow)runPlan();return;}
+  if(game.mode==='classic'&&game.status==='paused'){if(key==='enter')resumeClassic();return;}
+  if(game.status==='lost'||game.status==='won')return;
+  if(key==='enter'||key==='r'){if(game.mode!=='classic')$('runPlan').click();return;}
+  if(game.flow||ui.animation)return;
+  if(cmd){
+    const button=document.querySelector('[data-command="'+cmd+'"]');
+    if(!button.hidden&&!button.disabled&&button.offsetWidth)button.click();
+  }else if(key==='backspace')backstep();
+  else if(game.mode!=='classic')pickCount(+key);
+}
+function initControls(){
+  const mobile=view.name==='mobile';
+  const counts=n=>Array.from({length:n},(_,i)=>'<button data-count="'+(i+1)+'">'+(i+1)+'</button>').join('');
+  $('commandGrid').insertAdjacentHTML('beforebegin',`
+    <div id="quick" role="group" aria-label="移动格数"><span>格数</span>${counts(5)}<button id="moreCount">更多</button></div>
+    <div id="timeline"><div id="strip" aria-label="已编排动作"></div><button id="backstep" aria-label="删除最后一步" title="删除最后一步">⌫</button></div>`);
+  document.body.insertAdjacentHTML('beforeend',`
+    <dialog id="countDialog" aria-labelledby="countTitle"><h2 id="countTitle"></h2><div>${counts(9)}</div><button class="text-button">取消</button></dialog>
+    <dialog id="reviewDialog" aria-label="本关复盘"><h2>本关复盘</h2><ol id="reviewList"></ol><details id="opening"><summary>查看第一块提示</summary><p id="hintText"></p></details><button class="primary-button full-width">返回</button></dialog>
+    <dialog id="guardDialog" aria-labelledby="guardText"><p id="guardText"></p><button class="secondary-button">取消</button> <button class="primary-button">确认</button></dialog>`);
+  $('boardStage').insertAdjacentHTML('beforeend','<div id="countdown" hidden role="status"></div><div id="combo" hidden role="status"></div>');
+  $('resultSecondary').after(Object.assign(document.createElement('button'),{id:'reviewButton',className:'text-button',onclick:review}));
+  $('reviewDialog').querySelector('button').onclick=()=>$('reviewDialog').close();
+  $('countDialog').querySelector('.text-button').onclick=()=>$('countDialog').close();
+  $('countDialog').onclose=()=>editing=null;
+  document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>pickCount(+b.dataset.count));
+  $('moreCount').onclick=()=>chooseCount();
+  $('strip').onclick=e=>{if(e.target===$('strip'))openEditor();};
+  $('backstep').onclick=backstep;
+  $('scoreValue').after(Object.assign(document.createElement('small'),{id:'bestScore'}));
+  const settings=$('settingsDialog');
+  const restart=$('restartButton');
+  restart.className='secondary-button full-width';restart.textContent='重新开始本局';
+  restart.onclick=()=>{settings.close();showDialog('restartDialog');};
+  settings.querySelector('.dialog-header').after(restart);
+  restart.after($('classicControls'),$('batchControls'));
+  document.querySelector('.board-rail').append($('layerStatus'),$('classicSpeed'));
+  if(!mobile)settings.insertAdjacentHTML('beforeend','<p class="key-help">← → ↓ 移动　↑ / X 顺转　Z 逆转<br>1–9 格数　空格 落地　R / 回车 运行<br>退格 删除末步　P 暂停或继续</p>');
+  if(mobile){
+    $('openFlow').after($('timeline'));
+    $('openFlow').title='查看及编辑完整流程';
+  }
+  document.querySelectorAll('[data-command^="MOVE_"]').forEach(bindRepeat);
+  document.addEventListener('pointerdown',()=>keyboardFocus=false);
+  document.addEventListener('keydown',shortcuts);
+  window.addEventListener('blur',()=>{stopRepeat();cancelDropHold();cancelCountdown();});
+  window.addEventListener('pagehide',saveProgress);
+  window.addEventListener('resize',layoutBoard);
+  new ResizeObserver(layoutBoard).observe(document.querySelector('.board-layout'));
+}
+function guard(text,action){
+  const dialog=$('guardDialog');
+  $('guardText').textContent=text;
+  dialog.querySelector('.secondary-button').onclick=()=>dialog.close();
+  dialog.querySelector('.primary-button').onclick=()=>{dialog.close();action();};
+  dialog.showModal();
+}
+function boot(){
+  initBoardLayout();view.init();initControls();
+  new ResizeObserver(()=>draw()).observe($('boardStage'));
+  const last=read('last',{}),mode=['classic','endless','shuhang'].includes(last.mode)?last.mode:'puzzle';
+  ui.batchDifficulty=['easy','medium','hard'].includes(last.difficulty)?last.difficulty:'easy';
+  switchTo(mode,mode==='puzzle'?lastPuzzle:0,ui.batchDifficulty,true);
+  if(!read('tour')){write('tour',true);startTour();}
+  requestAnimationFrame(tick);
+}
+
+boot();
 
 
