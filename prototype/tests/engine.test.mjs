@@ -768,3 +768,20 @@ test('consecutive clear effects track actual placements and undo without changin
   assert.ok(undoLastPiece(game));
   assert.equal(game.streak,2);
 });
+
+test('recover a master batch mid-layer without replaying the previous piece',()=>{
+  const game=createGame({mode:'shuhang',difficulty:'easy'});
+  const drafts=game.pool.map(p=>({pieceId:p.id,steps:[{id:'MOVE_RIGHT',params:{cells:1}}]}));
+  assert.ok(startBatch(game,drafts).ok);
+  stepBatch(game);stepBatch(game);stepBatch(game);
+  assert.equal(game.batch.cursor,1);
+  assert.equal(game.flow.cursor,1);
+  const restored=roundTrip(game,[],drafts).game;
+  assert.equal(restored.active.id,drafts[1].pieceId);
+  assert.equal(restored.status,'paused');
+  assert.ok(resumeFlow(restored));
+  finishBatch(restored);finishBatch(game);
+  assert.equal(restored.layer,2);
+  assert.equal(restored.moves,game.moves);
+  assert.deepEqual(restored.board,game.board);
+});
