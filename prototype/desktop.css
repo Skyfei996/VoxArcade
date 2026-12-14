@@ -15,3 +15,18 @@ body{height:100dvh;overflow:hidden}.app-shell{height:100%;padding:0 20px 14px;di
 :root{--control-width:310px}body:not([data-mode=puzzle]) .workspace{grid-template-columns:minmax(0,1fr) var(--control-width)}body:not([data-mode=puzzle]) #missionPanel{display:none}.board-layout{grid-template-columns:minmax(0,1fr) 88px}.play-card{padding:6px}.control-panel{padding:12px}.control-heading{display:none}.control-panel .flow-mode-heading{margin:0}.board-rail .next-pieces>.mini-piece{min-width:0}.board-rail .endless-note{position:static}.board-rail .piece-rack{min-height:0}.board-rail .piece-chip.current b{font-weight:600}
 @media(max-width:1100px){:root{--control-width:270px}.board-layout{grid-template-columns:minmax(0,1fr) 76px;gap:5px}}
 @media(max-width:760px){:root{--control-width:215px}.board-layout{grid-template-columns:minmax(0,1fr) 64px;gap:3px}.board-rail .play-actions .preview-toggle span,.board-rail .play-actions .tool-button span{font-size:10px}.board-rail .classic-controls .auto-level-label{font-size:8px}.board-rail .batch-controls select{font-size:9px}.board-rail .play-actions .preview-toggle{width:100%;min-width:0;border-radius:8px}}
+
+#commandGrid [data-command=HARD_DROP] .command-symbol{display:none}
+#commandGrid [data-command=HARD_DROP]{text-align:center;padding:2px}
+@media(max-width:1100px){
+  #commandGrid .command-button{padding:2px;gap:2px}
+  #commandGrid .command-symbol{font-size:17px}
+  #commandGrid .command-detail{font-size:9px}
+}
+@media(max-width:760px){
+  #commandGrid .command-button{flex-direction:column}
+  #commandGrid .command-detail{display:none}
+  #quick{gap:2px}
+  #quick span{display:none}
+  #quick button{padding:0}
+}

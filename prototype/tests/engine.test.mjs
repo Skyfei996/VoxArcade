@@ -695,3 +695,76 @@ test('legacy completion indices retain the original levels after reordering',()=
   assert.equal(LEVELS.findIndex(l=>l.id==='P006'),25);
   assert.equal(LEVELS.findIndex(l=>l.id==='P009'),3);
 });
+
+import {checkpoint,restoreCheckpoint} from '../engine.mjs';
+function roundTrip(game,plan=[],drafts=[]){
+  const saved=checkpoint(game,{plan,batchDrafts:drafts,batchSelected:drafts[0]?.pieceId,dropOnly:true});
+  return restoreCheckpoint(JSON.parse(JSON.stringify(saved)),game.mode,game.levelIndex);
+}
+test('switching away preserves the draft and never executes a pending step',()=>{
+  const game=createGame(),plan=LEVEL_SOLUTIONS[0][0],saved=roundTrip(game,plan);
+  assert.deepEqual(saved.plan,plan);
+  assert.equal(saved.dropOnly,true);
+  assert.deepEqual(saved.game.board,game.board);
+  assert.equal(saved.game.moves,0);
+  assert.equal(restoreCheckpoint(saved,'puzzle',1),null);
+  assert.equal(restoreCheckpoint(saved,'classic',0),null);
+  saved.game.board.pop();
+  assert.equal(restoreCheckpoint(saved,'puzzle',0),null);
+});
+test('resume every puzzle between commands with history and no double commits',()=>{
+  for(const [levelIndex,solution] of LEVEL_SOLUTIONS.entries()){
+    let game=createGame({levelIndex});
+    for(const plan of solution){
+      assert.ok(startFlow(game,plan).ok);
+      while(game.flow){
+        const saved=roundTrip(game,plan);
+        assert.equal(game.flow.status,'running');
+        game=saved.game;
+        assert.equal(game.flow.status,'paused');
+        assert.ok(resumeFlow(game));
+        stepFlow(game);
+      }
+    }
+    assert.equal(game.status,'won');
+    assert.equal(game.history.length,game.pool.length);
+    assert.equal(game.history.reduce((n,row)=>n+row.lines,0),game.lines);
+    if(game.undo){
+      assert.ok(undoLastPiece(game));
+      assert.equal(game.history?.length??0,game.pool.length-1);
+    }
+  }
+});
+test('classic recovery freezes gravity until resumed and keeps the queue',()=>{
+  const g=createGame({mode:'classic',startLevel:5});
+  advance(g,.4);
+  const saved=roundTrip(g).game,y=saved.active.y;
+  assert.equal(saved.status,'paused');
+  assert.equal(g.status,'playing');
+  advance(saved,5);
+  assert.equal(saved.active.y,y);
+  assert.deepEqual(saved.queue,g.queue);
+});
+test('master candidates retain their individual order and steps',()=>{
+  const g=createGame({mode:'shuhang',difficulty:'hard'});
+  const drafts=g.pool.slice().reverse().map(p=>({pieceId:p.id,steps:[{id:'ROTATE_CW'}]}));
+  const saved=roundTrip(g,[],drafts);
+  assert.deepEqual(saved.drafts,drafts);
+  assert.equal(saved.selected,drafts[0].pieceId);
+  assert.equal(saved.game.difficulty,'hard');
+});
+test('consecutive clear effects track actual placements and undo without changing points',()=>{
+  const game=createGame({mode:'endless'});
+  for(const streak of [1,2]){
+    game.board.at(-1).fill('fixed',0,6);
+    game.active={type:'I',id:'test',x:6,y:0,matrix:SHAPES.I};
+    assert.ok(startFlow(game,[{id:'HARD_DROP'}]).ok);
+    stepFlow(game);
+    assert.equal(game.streak,streak);
+    assert.equal(game.score,100*streak);
+  }
+  startFlow(game,[{id:'HARD_DROP'}]);stepFlow(game);
+  assert.equal(game.streak,0);
+  assert.ok(undoLastPiece(game));
+  assert.equal(game.streak,2);
+});

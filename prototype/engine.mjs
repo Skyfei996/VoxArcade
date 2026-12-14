@@ -217,6 +217,7 @@ function commit(game){
   const used=game.pool.find(p=>p.id===piece.id);if(used)used.used=true;
   const kept=game.board.filter(row=>row.some(v=>!v)),cleared=game.height-kept.length;
   game.transition=explosion??{piece:copy(piece),board:copy(game.board),rows:game.board.flatMap((row,y)=>row.every(Boolean)?[y]:[])};
+  game.streak=cleared?(game.streak??0)+1:0;
   game.score+=explosion?0:LINE_POINTS[cleared]??0;awardTools(game);
   if(game.mode==='classic')game.speed=CLASSIC_SPEEDS[classicLevel(game)-1];
   game.lines+=cleared;
@@ -238,6 +239,10 @@ function endFlow(game,reason,commitActive=true){
   if(!['won','lost'].includes(game.status))game.status='paused';
   const messages={submit:'当前方块已提交。',explosion:'炸弹碰撞引爆，后续步骤已终止。',complete:'流程执行完毕，方块已固定；流程已清空。',downBlocked:'下方受阻，剩余步骤已终止，方块已固定。',sideBlocked:'接地后横移受阻，剩余步骤已终止，方块已固定。',hardDrop:'已落地提交；流程已清空。',gravity:'自动下落遇阻，剩余步骤已终止。',hold:'已暂存交换；流程已清空。',invalid:`${flow.logs.at(-1)?.message??'指令无法执行。'} 本轮流程已终止。`,stale:'方块已更换，旧流程已终止。'};
   const message=game.status==='won'?game.message:game.status==='lost'?`${messages[reason]??'本轮已结束。'} ${game.message}`:messages[reason]??reason;
+  if(game.mode==="puzzle"&&commitActive&&owned){
+    game.history??=[];
+    game.history.push({type:game.transition?.piece.type,steps:flow.steps.slice(0,flow.cursor),reason,lines:game.transition?.rows.length??0});
+  }
   game.lastFlow={reason,executed:flow.cursor,logs:copy(flow.logs),message};
   game.flow=null;game.gravity=0;game.message=message;
 }
@@ -462,3 +467,24 @@ export function stepBatch(game){
   return {...result,finished:!game.batch};
 }
 
+
+// Store the last committed frame. A paused animation resumes at its pending command.
+export function checkpoint(game,ui){
+  const {transition,...state}=game;
+  const saved=copy({game:state,level:LEVELS[game.levelIndex].id,plan:ui.plan,
+    drafts:ui.batchDrafts,selected:ui.batchSelected,dropOnly:ui.dropOnly});
+  if(saved.game.flow)pauseFlow(saved.game);
+  if(game.mode==='classic'&&game.status==='playing')saved.game.status='paused';
+  return saved;
+}
+export function restoreCheckpoint(saved,mode,index){
+  const g=saved?.game;
+  if(!g||g.mode!==mode||saved.level!==LEVELS[index]?.id||!Array.isArray(saved.plan)||!Array.isArray(saved.drafts))return null;
+  const level=LEVELS[index],w=mode==='puzzle'?level.width??6:10,h=mode==='puzzle'?level.height??8:20;
+  if(g.width!==w||g.height!==h||g.board?.length!==h||!g.board.every(row=>row.length===w))return null;
+  const valid=steps=>Array.isArray(steps)&&(!steps.length||validatePlan(steps).ok);
+  if(!valid(saved.plan)||!saved.drafts.every(d=>valid(d.steps)&&g.pool.some(p=>p.id===d.pieceId)))return null;
+  if(g.flow&&(!valid(g.flow.steps)||!g.flow.steps[g.flow.cursor]))return null;
+  g.levelIndex=index;
+  return saved;
+}

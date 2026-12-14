@@ -39,3 +39,57 @@
 }
 
 .command-button.drop-only{background:#edf2ff;border-color:#b9c8e2}.command-button.drop-only .command-detail{color:#536b91}body[data-mode=shuhang] [data-command=HARD_DROP]{grid-column:1/-1}
+
+/* Compact planning controls */
+.move-quantity,body[data-mode=classic] :is(#quick,#timeline),body:not([data-mode=classic]) #classicSpeed,
+body:not([data-mode=shuhang]) #layerStatus,body[data-mode=puzzle] .score-banner{display:none!important}
+#quick,#timeline,#strip{display:flex;align-items:center;gap:4px;min-width:0;flex-shrink:0}
+#quick{color:var(--muted);font-size:12px;margin-bottom:4px}
+#quick button,#backstep,#countDialog [data-count],#strip button{border:1px solid var(--line);background:var(--paper);border-radius:8px;min-height:36px;padding:0 4px;font-size:13px;font-weight:600}
+#quick button{flex:1}
+#quick #moreCount{flex:1.5;font-size:12px}
+#quick [aria-pressed=true],#countDialog [aria-pressed=true],#strip .now{background:#244b3e;color:white;border-color:#244b3e}
+#strip{position:relative;flex:1;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;font-size:11px;color:var(--muted);cursor:pointer;min-height:36px}
+#strip button{flex:none;min-width:34px;background:#eaf3df;border-color:transparent;color:#254933}
+#strip button:disabled{opacity:.75}
+#strip .now:disabled{opacity:1}
+#backstep{width:38px;font-size:18px}
+#countDialog>div{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}
+#countDialog [data-count]{min-height:44px}
+#countDialog,#reviewDialog,#guardDialog{width:min(350px,94vw);max-height:90dvh;overflow:auto}
+#reviewDialog h2,#countDialog h2{font-size:18px}
+#reviewList,#opening,#guardText,.key-help{font-size:13px;line-height:1.7;margin:12px 0}
+#reviewList{padding-left:23px}
+#reviewList li{padding:5px 0;border-bottom:1px solid var(--line)}
+#opening{background:#ecf4df;padding:9px;border-radius:8px}
+#countdown,#combo{position:absolute;z-index:6;display:grid;place-items:center;pointer-events:none}
+#countdown{inset:0;background:#142f26ef;color:white;font-size:60px;font-weight:bold}
+#combo{top:18%;left:50%;background:#f7da86;color:#253923;border-radius:20px;font-weight:bold;white-space:nowrap;padding:6px 12px}
+.result-card{max-height:100%;overflow:auto}
+#reviewButton{color:#23583a;text-decoration:underline}
+#settingsDialog{overflow:auto;max-height:92dvh}
+#settingsDialog #restartButton{margin:6px 0 10px}
+#settingsDialog select{min-height:40px}
+#layerStatus{font-size:12px;text-align:center}
+#bestScore{flex-basis:100%;text-align:center}
+#commandGrid [data-command=HARD_DROP]{position:relative;overflow:hidden;background:#205742;border-color:#205742;color:white}
+#commandGrid [data-command=HARD_DROP] .command-detail{color:#d7efe5}
+#commandGrid .command-button.drop-only{background:#ffdfb2;border-color:#dc893c;color:#733600}
+#commandGrid .command-button.drop-only .command-detail{color:#713e11}
+.holding:after{content:"";position:absolute;inset:auto 0 0;height:5px;background:#f5ac44;transform-origin:left;animation:hold .5s linear}
+@keyframes hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+body[data-mode=classic] .command-button{touch-action:none}
+body[data-mode=shuhang] .board-rail .piece-chip{display:grid;grid-template-columns:1fr;justify-items:center;gap:2px}
+.piece-chip small{font-size:10px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.piece-chip.executing{outline:2px solid #33694a;outline-offset:-2px}
+.board-rail .piece-bar,.board-rail .endless-note{order:-2}
+.board-rail .score-banner,#layerStatus,#classicSpeed{order:-3}
+.board-rail .play-actions{order:-1}
+.board-rail{scrollbar-width:thin}
+.board-rail .piece-chip.draft-selected{border-color:#286345;box-shadow:inset 0 0 0 1px #286345}
+#executionToast{display:none}
+#commandGrid:has([data-command=HARD_DROP][hidden]){grid-template-columns:repeat(6,minmax(0,1fr))}
+#commandGrid:has([data-command=HARD_DROP][hidden]) button{grid-column:span 2}
+#commandGrid:has([data-command=HARD_DROP][hidden]) [data-command^=ROTATE]{grid-column:span 3}
+#quick button:active,#strip button:active,.command-button:active{filter:brightness(.93)}
+#quick button:focus-visible,#strip button:focus-visible{outline:2px solid #377459;outline-offset:-2px}

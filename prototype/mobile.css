@@ -20,3 +20,65 @@ body[data-mode=shuhang] .mobile-mission{display:none}body[data-mode=shuhang] #op
 
 
 .board-rail .tool-item{min-height:48px;padding:4px 2px;gap:1px 2px;font-size:9px}.board-rail .tool-item .tool-glyph{width:19px;height:22px;font-size:18px}.board-rail .tool-count{font-size:10px}
+
+/* Put the rack above the puzzle only when this gives it more room. */
+.stacked.board-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:46px minmax(0,1fr);gap:2px}
+.stacked .board-rail{grid-row:1;flex-direction:row;align-items:center;overflow:hidden}
+.stacked .board-rail .play-actions{flex-direction:row;gap:4px}
+.stacked .board-rail .play-actions :is(.tool-button,.preview-toggle){min-height:42px;height:42px;width:53px}
+.stacked .board-rail .piece-bar{flex:1;min-width:0;overflow:hidden}
+.stacked .board-rail .piece-rack{flex-direction:row;overflow:auto;scrollbar-width:thin}
+.stacked .board-rail .piece-chip{width:auto;min-width:42px;min-height:38px;flex-shrink:0}
+.board-rail{scrollbar-width:thin}
+.control-footer #timeline{flex:1;min-width:0}
+.control-footer .flow-actions{flex:0 0 auto}
+.control-footer #openFlow{padding:3px 6px;min-width:46px}
+.control-footer #runPlan{min-width:76px}
+.control-footer #stopPlan{display:none}
+#strip{scrollbar-width:none;font-size:10px}
+#strip button,#backstep{min-height:40px}
+.masthead .mode-switch button{font-size:12px;min-height:37px}
+#openLevels{min-height:32px;font-size:12px;padding:3px 7px}
+.mission-title h2{font-size:13px}
+.level-goal{font-size:10px}
+.command-label{font-size:12px}
+.command-detail{font-size:10px}
+#quick{gap:5px}
+body[data-mode=shuhang] #commandGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-mode=shuhang] #commandGrid [data-command=HARD_DROP]{grid-column:3;grid-row:1/3;flex-direction:column}
+body[data-mode=shuhang] #runPlan{min-width:84px;padding:4px}
+@media(max-width:365px),(orientation:landscape) and (max-height:600px){
+  .command-button{padding:3px;gap:3px}
+  .command-label{font-size:11px}
+  .command-detail{font-size:9px}
+  #commandGrid [data-command=HARD_DROP] .command-symbol,#runPlan svg{display:none}
+  #quick{gap:3px}
+  .masthead .mode-switch button{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:600px){
+  .control-footer{display:grid;grid-template-columns:1fr 1.5fr;gap:4px}
+  #timeline{grid-column:1/-1;grid-row:1}
+  .control-footer #openFlow{max-width:none}
+  .command-button{min-height:44px}
+}
+body[data-running=true] .control-footer #runPlan{display:none}
+body[data-running=true] .control-footer #stopPlan{display:inline-flex;min-width:72px;justify-content:center}
+.board-rail #quick{order:-1;display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:0}
+.board-rail #quick span{grid-column:span 2;text-align:center;font-size:11px}
+.board-rail #quick button{padding:0;font-size:12px}
+.board-rail #quick #moreCount{font-size:10px}
+@media(max-width:355px){
+  #commandGrid [data-command=HARD_DROP] .command-detail{font-size:8px}
+  #quick button{min-height:34px}
+  .control-footer{gap:3px}
+  #strip{font-size:9px}
+  #backstep{width:32px}
+}
+@media(orientation:portrait) and (max-height:700px){
+  .board-layout:not(.stacked) .board-rail{gap:3px}
+  .board-rail .queue-item:nth-child(n+4){display:none}
+  body[data-mode=shuhang] .board-rail .piece-chip{grid-template-columns:1fr 1fr;min-height:38px;padding:2px 0;gap:1px}
+  body[data-mode=shuhang] .piece-chip small{grid-column:span 2}
+  body[data-mode=shuhang] .board-rail .piece-chip b{font-size:9px}
+  body[data-mode=shuhang] .board-rail .piece-chip .mini-piece{transform:scale(.85)}
+}
